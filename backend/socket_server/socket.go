@@ -17,11 +17,19 @@ type Event struct {
 type Handler func(json.RawMessage)
 
 type Socket struct {
-	conn     *websocket.Conn
-	handlers map[string]Handler
-	ctx      context.Context
-
+	ctx               context.Context
+	conn              *websocket.Conn
+	handlers          map[string]Handler
 	disconnectHandler func()
+}
+
+func NewSocket(ctx context.Context, conn *websocket.Conn) *Socket {
+	return &Socket{
+		ctx,
+		conn,
+		make(map[string]Handler),
+		nil,
+	}
 }
 
 func (s *Socket) On(event string, handler Handler) error {
@@ -37,13 +45,7 @@ func (s *Socket) OnDisconnect(dfunc func()) {
 }
 
 func (s *Socket) Emit(event string, data any) error {
-	return wsjson.Write(
-		s.ctx,
-		s.conn,
-		map[string]any{
-			"type": event,
-			"data": data,
-		})
+	return wsjson.Write(s.ctx, s.conn, map[string]any{"type": event, "data": data})
 }
 
 // only gorountine listening to the connection.
@@ -66,6 +68,13 @@ func (s *Socket) Listen() {
 
 func (s *Socket) ClearAllHandlers() {
 	clear(s.handlers)
+}
+
+func Emit(socket *Socket, event string, data any) {
+	if socket == nil {
+		return
+	}
+	socket.Emit(event, data)
 }
 
 // remember to register handlers at the start before Listen

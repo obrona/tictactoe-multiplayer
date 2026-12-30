@@ -26,7 +26,7 @@ func NewTicTacToe() *TicTacToe {
 	}
 }
 
-// return true if move is successful else false.
+// return true if move is successful (i.e game state changed) else false
 func (t *TicTacToe) Move(player int, r int, c int) bool {
 	if player != t.CurrPlayer {
 		return false
