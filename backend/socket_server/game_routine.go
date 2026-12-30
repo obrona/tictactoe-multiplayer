@@ -48,7 +48,7 @@ func (gr *GameRoutine) run() {
 	defer gr.Timer.Stop()
 
 	for k := range gr.UserIDToPlayer {
-		gr.Hub.BroadcastGameStateChan <- BroadcastGameState{k, gr.TicTacToe}
+		sendEvent(gr.ctx, gr.Hub.BroadcastGameStateChan, BroadcastGameState{k, gr.TicTacToe})
 	}
 
 	for {
@@ -67,6 +67,9 @@ func (gr *GameRoutine) run() {
 
 		case l := <-gr.LeaveChan:
 			gr.leave(l)
+			if len(gr.UserIDToPlayer) == 0 {
+				return
+			}
 
 		case <-gr.Timer.C:
 			if gr.TicTacToe.IsWin() {
@@ -78,7 +81,7 @@ func (gr *GameRoutine) run() {
 				gr.Time = turnSeconds
 				gr.TicTacToe.SwitchPlayer()
 				for k := range gr.UserIDToPlayer {
-					gr.Hub.BroadcastGameStateChan <- BroadcastGameState{k, gr.TicTacToe}
+					sendEvent(gr.ctx, gr.Hub.BroadcastGameStateChan, BroadcastGameState{k, gr.TicTacToe})
 				}
 			}
 		}
@@ -91,14 +94,14 @@ func (gr *GameRoutine) reconnect(r ReconnectEvent) {
 		return
 	}
 
-	gr.Hub.BroadcastGameStateChan <- BroadcastGameState{r.UserID, gr.TicTacToe}
+	sendEvent(gr.ctx, gr.Hub.BroadcastGameStateChan, BroadcastGameState{r.UserID, gr.TicTacToe})
 
 	for k := range gr.UserIDToPlayer {
 		if k == r.UserID {
 			continue
 		}
 
-		gr.Hub.BroadcastReconnectChan <- BroadcastReconnect{k, r.Username}
+		sendEvent(gr.ctx, gr.Hub.BroadcastReconnectChan, BroadcastReconnect{k, r.Username})
 		break
 
 	}
@@ -115,7 +118,7 @@ func (gr *GameRoutine) disconnect(d DisconnectEvent) {
 			continue
 		}
 
-		gr.Hub.BroadcastDisconnectChan <- BroadcastDisconnect{k, d.Username}
+		sendEvent(gr.ctx, gr.Hub.BroadcastDisconnectChan, BroadcastDisconnect{k, d.Username})
 		break
 
 	}
@@ -134,10 +137,10 @@ func (gr *GameRoutine) move(m MoveEvent) {
 
 	if res {
 		for k := range gr.UserIDToPlayer {
-			gr.Hub.BroadcastGameStateChan <- BroadcastGameState{k, gr.TicTacToe}
+			sendEvent(gr.ctx, gr.Hub.BroadcastGameStateChan, BroadcastGameState{k, gr.TicTacToe})
 		}
+		gr.Time = 30
 	}
-
 }
 
 func (gr *GameRoutine) leave(l LeaveEvent) {
@@ -151,7 +154,7 @@ func (gr *GameRoutine) leave(l LeaveEvent) {
 			continue
 		}
 
-		gr.Hub.BroadcastLeaveChan <- BroadcastLeave{k, l.Username}
+		sendEvent(gr.ctx, gr.Hub.BroadcastLeaveChan, BroadcastLeave{k, l.Username})
 	}
 
 	delete(gr.UserIDToPlayer, l.UserID)

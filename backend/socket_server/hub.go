@@ -24,8 +24,8 @@ type Session struct {
 }
 
 type ReconnectEvent struct {
-	UserID   int64
-	Username string
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
 }
 
 type HubReconnectEvent struct {
@@ -46,6 +46,12 @@ type RequestMatchEvent struct {
 type LeaveEvent struct {
 	UserID   int64
 	Username string
+}
+
+type HubDisconnectEvent struct {
+	UserID   int64
+	Username string
+	Socket   *Socket
 }
 
 type DisconnectEvent struct {
@@ -84,7 +90,7 @@ type Hub struct {
 	MoveChan         chan MoveEvent
 	RequestMatchChan chan RequestMatchEvent
 	LeaveChan        chan LeaveEvent
-	DisconnectChan   chan DisconnectEvent
+	DisconnectChan   chan HubDisconnectEvent
 
 	BroadcastReconnectChan  chan BroadcastReconnect
 	BroadcastGameStateChan  chan BroadcastGameState
@@ -101,7 +107,7 @@ func NewHub(ctx context.Context) *Hub {
 		MoveChan:                make(chan MoveEvent),
 		RequestMatchChan:        make(chan RequestMatchEvent),
 		LeaveChan:               make(chan LeaveEvent),
-		DisconnectChan:          make(chan DisconnectEvent),
+		DisconnectChan:          make(chan HubDisconnectEvent),
 		BroadcastReconnectChan:  make(chan BroadcastReconnect),
 		BroadcastGameStateChan:  make(chan BroadcastGameState),
 		BroadcastDisconnectChan: make(chan BroadcastDisconnect),
@@ -131,7 +137,7 @@ func (h *Hub) run() {
 			h.leave(e.UserID, e.Username)
 
 		case e := <-h.DisconnectChan:
-			h.disconnect(e.UserID, e.Username)
+			h.disconnect(e.UserID, e.Username, e.Socket)
 
 		case e := <-h.BroadcastReconnectChan:
 			Emit(h.socketFor(e.ToUserID), "other player connected", map[string]string{"player": e.UsernameReconnect})
@@ -174,7 +180,7 @@ func (h *Hub) reconnect(userID int64, username string, socket *Socket) {
 	switch session.State {
 	case Playing:
 		Emit(socket, "playing", nil) // game state update comes later
-		session.GameRoutine.ReconnectChan <- ReconnectEvent{userID, username}
+		sendEvent(h.ctx, session.GameRoutine.ReconnectChan, ReconnectEvent{userID, username})
 
 	case Queuing:
 		Emit(socket, "queuing", nil)
@@ -184,15 +190,15 @@ func (h *Hub) reconnect(userID int64, username string, socket *Socket) {
 	}
 }
 
-func (h *Hub) disconnect(userID int64, username string) {
+func (h *Hub) disconnect(userID int64, username string, socket *Socket) {
 	session, ok := h.Sessions[userID]
-	if !ok {
+	if !ok || session.Socket != socket {
 		return
 	}
 
 	switch session.State {
 	case Playing:
-		session.GameRoutine.DisconnectChan <- DisconnectEvent{userID, username}
+		sendEvent(h.ctx, session.GameRoutine.DisconnectChan, DisconnectEvent{userID, username})
 	case Queuing:
 		h.WaitingPlayer = nil
 	case Idle:
@@ -209,8 +215,9 @@ func (h *Hub) requestMatch(userID int64, socket *Socket) {
 
 	session.Socket = socket
 
-	if session.State == Queuing {
+	if session.State == Idle {
 		if h.WaitingPlayer == nil {
+			session.State = Queuing
 			h.WaitingPlayer = session
 			Emit(socket, "queuing", nil)
 			return
@@ -224,7 +231,10 @@ func (h *Hub) requestMatch(userID int64, socket *Socket) {
 		)
 
 		session.GameRoutine = gr
+		session.State = Playing
+
 		h.WaitingPlayer.GameRoutine = gr
+		h.WaitingPlayer.State = Playing
 
 		h.WaitingPlayer = nil
 	}
@@ -239,7 +249,7 @@ func (h *Hub) move(userID int64, move []int, socket *Socket) {
 	session.Socket = socket
 
 	if session.State == Playing {
-		session.GameRoutine.MoveChan <- MoveEvent{userID, move}
+		sendEvent(h.ctx, session.GameRoutine.MoveChan, MoveEvent{userID, move})
 	}
 }
 
@@ -251,7 +261,7 @@ func (h *Hub) leave(userID int64, username string) {
 
 	switch session.State {
 	case Playing:
-		session.GameRoutine.LeaveChan <- LeaveEvent{userID, username}
+		sendEvent(h.ctx, session.GameRoutine.LeaveChan, LeaveEvent{userID, username})
 	case Queuing:
 		h.WaitingPlayer = nil
 	}
