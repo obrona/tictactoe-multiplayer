@@ -35,7 +35,7 @@ func main() {
 	protected.HandleFunc("GET /auth/me", api.LoginFromCookie)
 	protected.HandleFunc("/ws", socketserver.WSHandler)
 
-	err := http.ListenAndServe(":8080", mux)
+	err := http.ListenAndServe(":8800", mux)
 	db.CloseDB()
 	log.Fatal(err)
 }
