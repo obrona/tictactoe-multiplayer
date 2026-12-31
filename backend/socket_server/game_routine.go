@@ -72,7 +72,7 @@ func (gr *GameRoutine) run() {
 			}
 
 		case <-gr.Timer.C:
-			if gr.TicTacToe.IsWin() {
+			if gr.TicTacToe.IsWin() || gr.TicTacToe.IsGameDraw() {
 				continue
 			}
 
@@ -131,7 +131,7 @@ func (gr *GameRoutine) move(m MoveEvent) {
 	}
 
 	res := gr.TicTacToe.Move(player, m.Move[0], m.Move[1])
-	if gr.TicTacToe.IsWin() {
+	if gr.TicTacToe.IsWin() || gr.TicTacToe.IsGameDraw() {
 		gr.Timer.Stop()
 	}
 

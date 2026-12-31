@@ -200,6 +200,7 @@ func (h *Hub) disconnect(userID int64, username string, socket *Socket) {
 	case Playing:
 		sendEvent(h.ctx, session.GameRoutine.DisconnectChan, DisconnectEvent{userID, username})
 	case Queuing:
+		h.WaitingPlayer.State = Idle
 		h.WaitingPlayer = nil
 	case Idle:
 	}

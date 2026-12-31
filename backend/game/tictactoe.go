@@ -2,10 +2,11 @@ package game
 
 // player 0 is O, player 1 is X
 type TicTacToe struct {
-	Board      [][]byte `json:"board"`       // ' ' or 'O' or 'X'
-	CurrPlayer int      `json:"curr_player"` // 0 or 1
-
-	WinningPlayer int `json:"winning_player"` // -1, 0 or 1. -1 if no winners yet.
+	Board         [][]byte `json:"board"`       // ' ' or 'O' or 'X'
+	CurrPlayer    int      `json:"curr_player"` // 0 or 1
+	Filled        int      `json:"filled"`
+	WinningPlayer int      `json:"winning_player"` // -1, 0 or 1. -1 if no winners yet.
+	IsDraw        bool     `json:"is_draw"`
 }
 
 var dirs [][]int = [][]int{{-1, 0}, {-1, 1}, {0, 1}, {1, 1}}
@@ -22,6 +23,7 @@ func NewTicTacToe() *TicTacToe {
 			{' ', ' ', ' '},
 		},
 		CurrPlayer:    0,
+		Filled:        0,
 		WinningPlayer: -1,
 	}
 }
@@ -37,7 +39,7 @@ func (t *TicTacToe) Move(player int, r int, c int) bool {
 	if t.Board[r][c] != ' ' {
 		return false
 	}
-	if t.WinningPlayer != -1 {
+	if t.WinningPlayer != -1 || t.IsDraw {
 		return false
 	}
 
@@ -49,9 +51,12 @@ func (t *TicTacToe) Move(player int, r int, c int) bool {
 	}
 
 	t.Board[r][c] = sign
+	t.Filled++
 	isWin := t.CheckWin(r, c)
 	if isWin {
 		t.SetWin(player)
+	} else if t.Filled == 9 {
+		t.IsDraw = true
 	} else {
 		t.CurrPlayer = 1 - t.CurrPlayer
 	}
@@ -100,4 +105,8 @@ func (t *TicTacToe) SwitchPlayer() {
 
 func (t *TicTacToe) IsWin() bool {
 	return t.WinningPlayer != -1
+}
+
+func (t *TicTacToe) IsGameDraw() bool {
+	return t.IsDraw
 }
