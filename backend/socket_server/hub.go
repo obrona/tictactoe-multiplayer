@@ -190,7 +190,10 @@ func (h *Hub) leave(userID int64, username string) {
 
 	switch session.State {
 	case Playing:
-		sendEvent(h.ctx, session.GameRoutine.LeaveChan, LeaveEvent{userID, username})
+		if !sendEvent(h.ctx, session.GameRoutine.LeaveChan, LeaveEvent{userID, username}) {
+			// if cannot deliver message, keep the state consistent
+			return
+		}
 	case Queuing:
 		h.WaitingPlayer = nil
 	}
