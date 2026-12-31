@@ -5,11 +5,29 @@ import (
 	"log"
 	"net/http"
 
-	"backend/socket_server"
+	"backend/api"
+	"backend/db"
+	socketserver "backend/socket_server"
 )
 
 func main() {
-	socketserver.Init(context.Background())
-	http.HandleFunc("/ws", socketserver.WSHandler)
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	ctx := context.Background()
+	if err := db.InitDB(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	socketserver.Init(ctx)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/signup", api.CreateUser)
+	mux.HandleFunc("POST /auth/login", api.Login)
+
+	protected := http.NewServeMux()
+	protected.HandleFunc("/ws", socketserver.WSHandler)
+
+	mux.Handle("/", api.VerifyTokenInCookie(protected))
+
+	err := http.ListenAndServe(":8080", mux)
+	db.CloseDB()
+	log.Fatal(err)
 }
