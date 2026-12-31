@@ -35,3 +35,28 @@ func VerifyJWT(value string) error {
 	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	return err
 }
+
+type UserClaims struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+	jwt.RegisteredClaims
+}
+
+func DecodeJWT(value string) (*UserClaims, error) {
+	secret := os.Getenv("JWT_SECRET_KEY")
+	if secret == "" {
+		return nil, ErrMissingJWTSecret
+	}
+
+	claims := &UserClaims{}
+
+	_, err := jwt.ParseWithClaims(value, claims, func(token *jwt.Token) (any, error) {
+		return []byte(secret), nil
+	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+
+	if err != nil {
+		return nil, err
+	}
+
+	return claims, nil
+}

@@ -1,6 +1,8 @@
 package socketserver
 
 import (
+	"backend/api"
+	"backend/utils"
 	"context"
 	"encoding/json"
 	"log"
@@ -23,40 +25,28 @@ func WSHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 
+	claims := r.Context().Value(api.UserKey).(*utils.UserClaims)
+
 	ctx := hub.ctx
 	socket := NewSocket(ctx, conn)
-	var userID int64
-	var username string
-	var registered bool
+	var userID int64 = claims.UserID
+	var username string = claims.Username
+
+	sendEvent(hub.ctx, hub.ReconnectChan, HubReconnectEvent{userID, username, socket})
 
 	socket.OnDisconnect(func() {
-		if registered {
-			sendEvent(ctx, hub.DisconnectChan, HubDisconnectEvent{userID, username, socket})
-		}
+		sendEvent(ctx, hub.DisconnectChan, HubDisconnectEvent{userID, username, socket})
 	})
 
-	socket.On("register", func(msg json.RawMessage) {
-		if registered {
-			return
-		}
-		var reg ReconnectEvent
-		if err := json.Unmarshal(msg, &reg); err != nil || reg.Username == "" || reg.UserID < 1 {
-			return
-		}
-		userID, username = reg.UserID, reg.Username
-		registered = sendEvent(ctx, hub.ReconnectChan, HubReconnectEvent{userID, username, socket})
+	socket.On("reconnect", func(_ json.RawMessage) {
+		sendEvent(ctx, hub.ReconnectChan, HubReconnectEvent{userID, username, socket})
 	})
 
 	socket.On("leave", func(_ json.RawMessage) {
-		if registered {
-			sendEvent(ctx, hub.LeaveChan, LeaveEvent{userID, username})
-		}
+		sendEvent(ctx, hub.LeaveChan, LeaveEvent{userID, username})
 	})
 
 	socket.On("move", func(data json.RawMessage) {
-		if !registered {
-			return
-		}
 		var move []int
 		if err := json.Unmarshal(data, &move); err != nil || len(move) != 2 {
 			return
@@ -65,9 +55,7 @@ func WSHandler(w http.ResponseWriter, r *http.Request) {
 	})
 
 	socket.On("request match", func(_ json.RawMessage) {
-		if registered {
-			sendEvent(ctx, hub.RequestMatchChan, RequestMatchEvent{userID})
-		}
+		sendEvent(ctx, hub.RequestMatchChan, RequestMatchEvent{userID})
 	})
 
 	socket.Listen()

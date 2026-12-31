@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"backend/api"
+	"backend/utils"
+
 	"github.com/coder/websocket"
 )
 
@@ -30,6 +33,12 @@ func (w pipeResponse) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 func TestHandlerEvents(t *testing.T) {
+	t.Setenv("JWT_SECRET_KEY", "01234567890123456789012345678901")
+	token, err := utils.CreateJWT(1, "Ada", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := api.VerifyTokenInCookie(http.HandlerFunc(WSHandler))
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	serverCtx, stop := context.WithCancel(ctx)
@@ -60,10 +69,13 @@ func TestHandlerEvents(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		WSHandler(pipeResponse{httptest.NewRecorder(), server, reader}, req)
+		handler.ServeHTTP(pipeResponse{httptest.NewRecorder(), server, reader}, req)
 	}()
 	transport := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return client, nil }}
-	conn, _, err := websocket.Dial(ctx, "ws://test/ws", &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}})
+	conn, _, err := websocket.Dial(ctx, "ws://test/ws", &websocket.DialOptions{
+		HTTPClient: &http.Client{Transport: transport},
+		HTTPHeader: http.Header{"Cookie": {"session=" + token}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,23 +86,35 @@ func TestHandlerEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(`{"type":"leave"}`)
-	write(`{"type":"move","data":[0,0]}`)
+	expectReconnect := func() *Socket {
+		t.Helper()
+		select {
+		case e := <-hub.ReconnectChan:
+			if e.UserID != 1 || e.Username != "Ada" || e.Socket == nil {
+				t.Fatal(e)
+			}
+			return e.Socket
+		case <-ctx.Done():
+			t.Fatal("reconnect timed out")
+			return nil
+		}
+	}
+	socket := expectReconnect()
+	// Client-supplied identities must not override the session.
+	write(`{"type":"register","data":{"user_id":8,"username":"Bob"}}`)
+	write(`{"type":"reconnect","data":{"user_id":8,"username":"Bob"}}`)
+	if expectReconnect() != socket {
+		t.Fatal("reconnect changed socket")
+	}
 	write(`{"type":"request match"}`)
-	write(`{"type":"register","data":{"username":"Ada"}}`)
-	write(`{"type":"register","data":{"user_id":null,"username":"Ada"}}`)
-	write(`{"type":"register","data":{"user_id":-1,"username":"Ada"}}`)
-	write(`{"type":"register","data":{"user_id":0,"username":"Ada"}}`)
-	write(`{"type":"register","data":{"user_id":1,"username":"Ada"}}`)
 	select {
-	case e := <-hub.ReconnectChan:
-		if e.UserID != 1 || e.Username != "Ada" || e.Socket == nil {
+	case e := <-hub.RequestMatchChan:
+		if e.UserID != 1 {
 			t.Fatal(e)
 		}
 	case <-ctx.Done():
-		t.Fatal("registration timed out")
+		t.Fatal("match request timed out")
 	}
-	write(`{"type":"register","data":{"user_id":8,"username":"Bob"}}`)
 	write(`{"type":"move","data":[1]}`)
 	write(`{"type":"move","data":[1,2]}`)
 	select {
@@ -110,7 +134,15 @@ func TestHandlerEvents(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("leave timed out")
 	}
-	stop()
+	conn.CloseNow()
+	select {
+	case e := <-hub.DisconnectChan:
+		if e.UserID != 1 || e.Username != "Ada" || e.Socket != socket {
+			t.Fatal(e)
+		}
+	case <-ctx.Done():
+		t.Fatal("disconnect timed out")
+	}
 	select {
 	case <-done:
 	case <-ctx.Done():

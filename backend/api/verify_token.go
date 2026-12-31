@@ -1,11 +1,16 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"backend/utils"
 )
+
+type contextKey string
+
+const UserKey contextKey = "user"
 
 func VerifyTokenInCookie(next http.Handler) http.Handler {
 	f := func(w http.ResponseWriter, r *http.Request) {
@@ -15,7 +20,7 @@ func VerifyTokenInCookie(next http.Handler) http.Handler {
 			return
 		}
 
-		err = utils.VerifyJWT(cookie.Value)
+		claims, err := utils.DecodeJWT(cookie.Value)
 		if errors.Is(err, utils.ErrMissingJWTSecret) {
 			http.Error(w, "Unable to verify session", http.StatusInternalServerError)
 			return
@@ -24,7 +29,9 @@ func VerifyTokenInCookie(next http.Handler) http.Handler {
 			http.Error(w, "Invalid session", http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r)
+
+		ctx := context.WithValue(r.Context(), UserKey, claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	}
 
 	return http.HandlerFunc(f)

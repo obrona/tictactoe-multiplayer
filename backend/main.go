@@ -2,15 +2,23 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 
 	"backend/api"
 	"backend/db"
 	socketserver "backend/socket_server"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Fatal("Unable to load .env")
+	}
+
 	ctx := context.Background()
 	if err := db.InitDB(ctx); err != nil {
 		log.Fatal(err)
