@@ -1,11 +1,6 @@
 package socketserver
 
-import (
-	"backend/game"
-	"context"
-)
-
-// invariant is hub routine is the only emitting events.
+import "context"
 
 type PlayerState int
 
@@ -14,14 +9,6 @@ const (
 	Queuing
 	Playing
 )
-
-type Session struct {
-	UserID      int64
-	Username    string
-	State       PlayerState
-	Socket      *Socket
-	GameRoutine *GameRoutine
-}
 
 type ReconnectEvent struct {
 	UserID   int64  `json:"user_id"`
@@ -59,26 +46,7 @@ type DisconnectEvent struct {
 	Username string
 }
 
-type BroadcastReconnect struct {
-	ToUserID          int64
-	UsernameReconnect string
-}
-
-type BroadcastDisconnect struct {
-	ToUserID           int64
-	UsernameDisconnect string
-}
-
-type BroadcastGameState struct {
-	ToUserID  int64
-	TictacToe game.TicTacToe
-}
-
-type BroadcastLeave struct {
-	ToUserID     int64
-	UsernameLeft string
-}
-
+// Hub owns session lifecycle and matchmaking.
 type Hub struct {
 	ctx context.Context
 
@@ -91,27 +59,18 @@ type Hub struct {
 	RequestMatchChan chan RequestMatchEvent
 	LeaveChan        chan LeaveEvent
 	DisconnectChan   chan HubDisconnectEvent
-
-	BroadcastReconnectChan  chan BroadcastReconnect
-	BroadcastGameStateChan  chan BroadcastGameState
-	BroadcastDisconnectChan chan BroadcastDisconnect
-	BroadcastLeaveChan      chan BroadcastLeave
 }
 
 // NewHub initializes the hub and starts its event loop.
 func NewHub(ctx context.Context) *Hub {
 	h := &Hub{
-		ctx:                     ctx,
-		Sessions:                make(map[int64]*Session),
-		ReconnectChan:           make(chan HubReconnectEvent),
-		MoveChan:                make(chan MoveEvent),
-		RequestMatchChan:        make(chan RequestMatchEvent),
-		LeaveChan:               make(chan LeaveEvent),
-		DisconnectChan:          make(chan HubDisconnectEvent),
-		BroadcastReconnectChan:  make(chan BroadcastReconnect),
-		BroadcastGameStateChan:  make(chan BroadcastGameState),
-		BroadcastDisconnectChan: make(chan BroadcastDisconnect),
-		BroadcastLeaveChan:      make(chan BroadcastLeave),
+		ctx:              ctx,
+		Sessions:         make(map[int64]*Session),
+		ReconnectChan:    make(chan HubReconnectEvent),
+		MoveChan:         make(chan MoveEvent),
+		RequestMatchChan: make(chan RequestMatchEvent),
+		LeaveChan:        make(chan LeaveEvent),
+		DisconnectChan:   make(chan HubDisconnectEvent),
 	}
 
 	go h.run()
@@ -128,65 +87,43 @@ func (h *Hub) run() {
 			h.reconnect(e.UserID, e.Username, e.Socket)
 
 		case e := <-h.MoveChan:
-			h.move(e.UserID, e.Move, h.socketFor(e.UserID))
+			h.move(e.UserID, e.Move)
 
 		case e := <-h.RequestMatchChan:
-			h.requestMatch(e.UserID, h.socketFor(e.UserID))
+			h.requestMatch(e.UserID)
 
 		case e := <-h.LeaveChan:
 			h.leave(e.UserID, e.Username)
 
 		case e := <-h.DisconnectChan:
 			h.disconnect(e.UserID, e.Username, e.Socket)
-
-		case e := <-h.BroadcastReconnectChan:
-			Emit(h.socketFor(e.ToUserID), "other player connected", map[string]string{"player": e.UsernameReconnect})
-
-		case e := <-h.BroadcastGameStateChan:
-			Emit(h.socketFor(e.ToUserID), "game broadcast", e.TictacToe)
-
-		case e := <-h.BroadcastDisconnectChan:
-			Emit(h.socketFor(e.ToUserID), "other player disconnected", map[string]string{"player": e.UsernameDisconnect})
-
-		case e := <-h.BroadcastLeaveChan:
-			Emit(h.socketFor(e.ToUserID), "other player left", map[string]string{"player": e.UsernameLeft})
 		}
 	}
-}
-
-func (h *Hub) socketFor(userID int64) *Socket {
-	if session := h.Sessions[userID]; session != nil {
-		return session.Socket
-	}
-	return nil
 }
 
 func (h *Hub) reconnect(userID int64, username string, socket *Socket) {
 	session, ok := h.Sessions[userID]
 	if !ok {
-		h.Sessions[userID] = &Session{
-			userID,
-			username,
-			Idle,
-			socket,
-			nil,
-		}
-		Emit(socket, "idle", nil)
+		session := NewSession(userID, username)
+		session.SetSocket(socket)
+		h.Sessions[userID] = session
+		session.Emit("idle", nil)
+
 		return
 	}
 
-	session.Socket = socket // update the socket
+	session.SetSocket(socket)
 
 	switch session.State {
 	case Playing:
-		Emit(socket, "playing", nil) // game state update comes later
-		sendEvent(h.ctx, session.GameRoutine.ReconnectChan, ReconnectEvent{userID, username})
+		session.Emit("playing", nil) // game state update comes later
+		sendEvent(h.ctx, session.GameRoutine.ReconnectChan, GameRoutineReconnectEvent{ReconnectEvent{userID, username}, session})
 
 	case Queuing:
-		Emit(socket, "queuing", nil)
+		session.Emit("queuing", nil)
 
 	case Idle:
-		Emit(socket, "idle", nil)
+		session.Emit("idle", nil)
 	}
 }
 
@@ -205,31 +142,24 @@ func (h *Hub) disconnect(userID int64, username string, socket *Socket) {
 	case Idle:
 	}
 
-	session.Socket = nil
+	session.Disconnect(socket)
 }
 
-func (h *Hub) requestMatch(userID int64, socket *Socket) {
+func (h *Hub) requestMatch(userID int64) {
 	session, ok := h.Sessions[userID]
 	if !ok {
 		return
 	}
 
-	session.Socket = socket
-
 	if session.State == Idle {
 		if h.WaitingPlayer == nil {
 			session.State = Queuing
 			h.WaitingPlayer = session
-			Emit(socket, "queuing", nil)
+			session.Emit("queuing", nil)
 			return
 		}
 
-		gr := NewGameRoutine(
-			h.ctx,
-			h,
-			userID,
-			h.WaitingPlayer.UserID,
-		)
+		gr := NewGameRoutine(h.ctx, session, h.WaitingPlayer)
 
 		session.GameRoutine = gr
 		session.State = Playing
@@ -241,13 +171,11 @@ func (h *Hub) requestMatch(userID int64, socket *Socket) {
 	}
 }
 
-func (h *Hub) move(userID int64, move []int, socket *Socket) {
+func (h *Hub) move(userID int64, move []int) {
 	session, ok := h.Sessions[userID]
 	if !ok {
 		return
 	}
-
-	session.Socket = socket
 
 	if session.State == Playing {
 		sendEvent(h.ctx, session.GameRoutine.MoveChan, MoveEvent{userID, move})
@@ -270,5 +198,5 @@ func (h *Hub) leave(userID int64, username string) {
 	session.State = Idle
 	session.GameRoutine = nil
 
-	Emit(session.Socket, "idle", nil)
+	session.Emit("idle", nil)
 }

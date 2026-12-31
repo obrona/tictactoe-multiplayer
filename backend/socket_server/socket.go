@@ -44,10 +44,6 @@ func (s *Socket) OnDisconnect(dfunc func()) {
 	s.disconnectHandler = dfunc
 }
 
-func (s *Socket) Emit(event string, data any) error {
-	return wsjson.Write(s.ctx, s.conn, map[string]any{"type": event, "data": data})
-}
-
 // only gorountine listening to the connection.
 func (s *Socket) Listen() {
 	for {
@@ -66,6 +62,13 @@ func (s *Socket) Listen() {
 	}
 }
 
+func (s *Socket) Emit(ctx context.Context, event string, data any) error {
+	return wsjson.Write(ctx, s.conn, map[string]any{
+		"type": event,
+		"data": data,
+	})
+}
+
 func (s *Socket) ClearAllHandlers() {
 	clear(s.handlers)
 }
@@ -74,7 +77,7 @@ func Emit(socket *Socket, event string, data any) {
 	if socket == nil {
 		return
 	}
-	socket.Emit(event, data)
+	socket.Emit(context.Background(), event, data)
 }
 
 // remember to register handlers at the start before Listen
