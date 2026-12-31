@@ -116,3 +116,38 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		"email":    user.Email,
 	})
 }
+
+func LoginFromCookie(w http.ResponseWriter, r *http.Request) {
+	claims := r.Context().Value(UserKey).(*utils.UserClaims)
+	user, err := db.FetchUserByID(r.Context(), claims.UserID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Invalid session", http.StatusUnauthorized)
+		} else {
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	expires := time.Now().Add(24 * time.Hour)
+	value, err := utils.CreateJWT(user.ID, user.Username, expires)
+	if err != nil {
+		http.Error(w, "Unable to create session", http.StatusInternalServerError)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session",
+		Value:    value,
+		Path:     "/",
+		Expires:  expires,
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
+	})
+	utils.WriteJSON(w, http.StatusOK, map[string]any{
+		"user_id":  user.ID,
+		"username": user.Username,
+		"email":    user.Email,
+	})
+}

@@ -31,6 +31,7 @@ func main() {
 	mux.HandleFunc("POST /auth/login", api.Login)
 
 	protected := http.NewServeMux()
+	protected.HandleFunc("GET /auth/me", api.LoginFromCookie)
 	protected.HandleFunc("/ws", socketserver.WSHandler)
 
 	mux.Handle("/", api.VerifyTokenInCookie(protected))

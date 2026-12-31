@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
@@ -70,4 +71,27 @@ func FetchUserForLogin(ctx context.Context, username, passwordHash string) (Fetc
 	}
 
 	return pgx.CollectOneRow(row, pgx.RowToStructByName[FetchUserForLoginResult])
+}
+
+type FetchUserByIDResult struct {
+	CreateUserResult
+	UpdatedAt time.Time
+}
+
+func FetchUserByID(ctx context.Context, userID int64) (FetchUserByIDResult, error) {
+	zero, err := initCheck[FetchUserByIDResult]()
+	if err != nil {
+		return zero, err
+	}
+
+	row, err := pool.Query(
+		ctx,
+		`SELECT id, username, email, updated_at FROM users WHERE id = $1`,
+		userID,
+	)
+	if err != nil {
+		return FetchUserByIDResult{}, err
+	}
+
+	return pgx.CollectOneRow(row, pgx.RowToStructByName[FetchUserByIDResult])
 }

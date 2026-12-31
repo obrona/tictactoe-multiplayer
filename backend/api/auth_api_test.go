@@ -1,10 +1,19 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"backend/db"
+	"backend/utils"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestCreateUserRejectsInvalidBody(t *testing.T) {
@@ -23,5 +32,53 @@ func TestCreateUserRejectsInvalidBody(t *testing.T) {
 		if w.Code != http.StatusBadRequest || len(w.Result().Cookies()) != 0 {
 			t.Errorf("expected 400 without cookies for %s, got %d", body, w.Code)
 		}
+	}
+}
+
+func TestLoginFromCookie(t *testing.T) {
+	ctx := t.Context()
+	if err := db.InitDB(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer db.CloseDB()
+
+	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+
+	name := "test" + rand.Text()
+	user, err := db.CreateUser(ctx, name, name+"@example.org", rand.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := conn.Exec(ctx, "DELETE FROM users WHERE id = $1", user.ID); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	token, err := utils.CreateJWT(user.ID, user.Username, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
+	r.AddCookie(&http.Cookie{Name: "session", Value: token})
+	w := httptest.NewRecorder()
+	VerifyTokenInCookie(http.HandlerFunc(LoginFromCookie)).ServeHTTP(w, r)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body)
+	}
+	var got struct {
+		ID              int64 `json:"user_id"`
+		Username, Email string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != user.ID || got.Username != user.Username || got.Email != user.Email {
+		t.Fatalf("unexpected user: %+v", got)
 	}
 }
