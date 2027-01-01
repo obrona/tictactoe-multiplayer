@@ -1,20 +1,24 @@
+export type CellValue = " " | "O" | "X"
+
 export interface GameSnapshot {
-  board: string[][]
+  board: CellValue[][]
   curr_player: number
   filled: number
   winning_player: number
   is_draw: boolean
   time: number
   user_id_to_player: Record<string, number>
+  user_id_to_username: Record<string, string>
 }
 
 export class TicTacToe {
-  board: string[][]
+  board: CellValue[][]
   currPlayer: number
   filled: number
   winningPlayer: number
   isDraw: boolean
   userIDtoPlayer: Map<number, number>
+  userIDtoUsername: Map<number, string>
   time: number
   timerID: number
  
@@ -29,6 +33,7 @@ export class TicTacToe {
     this.isDraw = false
     this.time = 0
     this.userIDtoPlayer = new Map<number, number>()
+    this.userIDtoUsername = new Map<number, string>()
     this.updateFn = updateFn
     this.timerID = -1
   }
@@ -41,6 +46,9 @@ export class TicTacToe {
     this.isDraw = data.is_draw
     this.userIDtoPlayer = new Map(
       Object.entries(data.user_id_to_player).map(([id, player]) => [Number(id), player])
+    )
+    this.userIDtoUsername = new Map(
+      Object.entries(data.user_id_to_username).map(([id, name]) => [Number(id), name])
     )
     this.stopTimer()
     this.time = data.time

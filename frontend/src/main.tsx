@@ -7,6 +7,7 @@ import { Toaster } from './components/ui/sonner.tsx'
 import { LoginPage } from './Login/LoginPage.tsx'
 import { ProtectedRoute } from './Protected/Protected.tsx'
 import { MainPage } from './Main/MainPage.tsx'
+import { GamePage } from './Game/GamePage.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -18,7 +19,7 @@ createRoot(document.getElementById('root')!).render(
         <Route element={<ProtectedRoute />}>
           <Route element={<MainPage />}>
             <Route index element={<div>Hello</div>} />
-            <Route path="play" element={<div>Play</div>} />
+            <Route path="play" element={<GamePage />} />
           </Route>
         </Route>
 

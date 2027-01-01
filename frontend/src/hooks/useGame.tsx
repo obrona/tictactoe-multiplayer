@@ -50,17 +50,14 @@ export function useGame() {
           break
 
         case "other player connected":
-          toast(`${data.player} connected`)
           setOtherPlayerState("connected")
           break
 
         case "other player disconnected":
-          toast(`${data.player} disconnected`)
           setOtherPlayerState("disconnected")
           break
 
         case "other player left":
-          toast(`${data.player} left`)
           setOtherPlayerState("left")
       }
     }

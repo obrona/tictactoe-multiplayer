@@ -94,8 +94,9 @@ func (gr *GameRoutine) run() {
 
 type gameSnapshot struct {
 	game.TicTacToe
-	Time           int           `json:"time"`
-	UserIDToPlayer map[int64]int `json:"user_id_to_player"`
+	Time             int              `json:"time"`
+	UserIDToPlayer   map[int64]int    `json:"user_id_to_player"`
+	UserIDToUsername map[int64]string `json:"user_id_to_username"`
 }
 
 // Writers may serialize a queued snapshot after a move or a player leaving.
@@ -105,10 +106,17 @@ func (gr *GameRoutine) snapshot() gameSnapshot {
 	for i, row := range state.Board {
 		state.Board[i] = slices.Clone(row)
 	}
+
+	userIDToUsername := make(map[int64]string)
+	for k, s := range gr.UserIDToSession {
+		userIDToUsername[k] = s.Username
+	}
+
 	return gameSnapshot{
-		TicTacToe:      state,
-		Time:           gr.Time,
-		UserIDToPlayer: maps.Clone(gr.UserIDToPlayer),
+		TicTacToe:        state,
+		Time:             gr.Time,
+		UserIDToPlayer:   maps.Clone(gr.UserIDToPlayer),
+		UserIDToUsername: userIDToUsername,
 	}
 }
 
