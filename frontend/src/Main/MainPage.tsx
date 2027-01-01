@@ -104,7 +104,7 @@ export function MainPage() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="relative">
-        <SidebarTrigger className="absolute top-1 left-1" />
+        <SidebarTrigger className="absolute top-1 left-1 z-10" />
         <Outlet />
       </SidebarInset>
     </SidebarProvider>

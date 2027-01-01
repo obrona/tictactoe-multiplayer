@@ -8,7 +8,6 @@ import { Playing } from "./Playing";
 export const GameContext = createContext<ReturnType<typeof useGame>>({
   state: "idle",
   game: new TicTacToe(() => {}),
-  otherPlayerState: "connected",
   requestMatch: () => {},
   move: () => {},
   leave: () => {},

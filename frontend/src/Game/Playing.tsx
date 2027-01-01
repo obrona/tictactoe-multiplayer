@@ -1,6 +1,6 @@
 import { AuthContext } from "@/Auth/Auth"
 import { Card } from "@/components/ui/card"
-import type { CellValue, TicTacToe } from "@/hooks/tictactoeGame"
+import type { CellValue, PlayerStatus, TicTacToe } from "@/hooks/tictactoeGame"
 import { useContext } from "react"
 import { GameContext } from "./GamePage"
 import { Button } from "@/components/ui/button"
@@ -9,7 +9,7 @@ interface GameHeaderProps {
   time: number
   me: string
   opponent: string
-  opponentStatus: "connected" | "disconnected" | "left"
+  opponentStatus: PlayerStatus | undefined
   whoseTurn: "me" | "opponent" | null
 }
 
@@ -108,7 +108,7 @@ export function Playing() {
   const { game, leave } = gameState
 
   const me = auth.user!
-  const opponent = Array.from(game.userIDtoUsername).find(([id]) => id !== me.user_id)?.[1]
+  const opponent = Array.from(game.userIDtoUsername).find(([id]) => id !== me.user_id)
   const activeId = Array.from(game.userIDtoPlayer).find(([, player]) => player === game.currPlayer)?.[0]
   const whoseTurn = game.isDraw || game.winningPlayer !== -1 || activeId === undefined
     ? null
@@ -127,8 +127,8 @@ export function Playing() {
       <GameHeader
         time={game.time}
         me={me.username}
-        opponent={opponent ?? "Opponent"}
-        opponentStatus={gameState.otherPlayerState}
+        opponent={opponent?.[1] ?? "Opponent"}
+        opponentStatus={opponent && game.userIDtoStatus.get(opponent[0])}
         whoseTurn={whoseTurn}
       />
 

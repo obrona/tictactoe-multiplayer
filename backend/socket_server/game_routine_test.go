@@ -30,11 +30,14 @@ func TestGameSessionEvents(t *testing.T) {
 			return nil
 		}
 	}
-	board := func(s *Session) game.TicTacToe {
+	board := func(s *Session, xStatus string) game.TicTacToe {
 		t.Helper()
 		snapshot := next(s, "game broadcast").(gameSnapshot)
 		if !maps.Equal(snapshot.UserIDToPlayer, map[int64]int{o.UserID: 0, x.UserID: 1}) {
 			t.Fatalf("unexpected player assignments: %v", snapshot.UserIDToPlayer)
+		}
+		if !maps.Equal(snapshot.UserIDToStatus, map[int64]string{o.UserID: "connected", x.UserID: xStatus}) {
+			t.Fatalf("unexpected statuses: %v, want Ben %s", snapshot.UserIDToStatus, xStatus)
 		}
 		return snapshot.TicTacToe
 	}
@@ -47,8 +50,8 @@ func TestGameSessionEvents(t *testing.T) {
 	// Leave the first broadcast queued until the board has changed.
 	sendEvent(ctx, gr.MoveChan, MoveEvent{o.UserID, []int{0, 0}})
 	for _, s := range []*Session{o, x} {
-		first := board(s)
-		second := board(s)
+		first := board(s, "connected")
+		second := board(s, "connected")
 		if first.Board[0][0] != " " || second.Board[0][0] != "O" {
 			t.Fatal("queued boards do not preserve move order")
 		}
@@ -56,18 +59,24 @@ func TestGameSessionEvents(t *testing.T) {
 	sendEvent(ctx, gr.DisconnectChan, DisconnectEvent{x.UserID, x.Username})
 	notify("other player disconnected")
 	sendEvent(ctx, gr.ReconnectChan, GameRoutineReconnectEvent{ReconnectEvent{x.UserID, x.Username}, x})
-	if board(x).Filled != 1 {
+	if board(x, "connected").Filled != 1 {
 		t.Fatal("reconnect lost board")
 	}
+	board(o, "connected")
 	notify("other player connected")
 	sendEvent(ctx, gr.LeaveChan, LeaveEvent{x.UserID, x.Username})
 	notify("other player left")
+	// A reconnect must still recover the departure from the next snapshot.
+	sendEvent(ctx, gr.DisconnectChan, DisconnectEvent{o.UserID, o.Username})
+	sendEvent(ctx, gr.ReconnectChan, GameRoutineReconnectEvent{ReconnectEvent{o.UserID, o.Username}, o})
+	board(o, "left")
 	sendEvent(ctx, gr.LeaveChan, LeaveEvent{o.UserID, o.Username})
 }
 
 func TestGameSnapshotJSON(t *testing.T) {
 	gr := GameRoutine{
 		Time:           17,
+		UserIDToStatus: map[int64]string{42: "connected", 73: "disconnected"},
 		TicTacToe:      *game.NewTicTacToe(),
 		UserIDToPlayer: map[int64]int{42: 0, 73: 1},
 	}
@@ -75,18 +84,23 @@ func TestGameSnapshotJSON(t *testing.T) {
 	gr.TicTacToe.Move(1, 0, 1)
 	snapshot := gr.snapshot()
 	delete(gr.UserIDToPlayer, 73)
+	gr.UserIDToStatus[73] = "left"
 
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var payload struct {
-		Time    int            `json:"time"`
-		Board   [][]string     `json:"board"`
-		Players map[string]int `json:"user_id_to_player"`
+		Time     int               `json:"time"`
+		Board    [][]string        `json:"board"`
+		Statuses map[string]string `json:"user_id_to_status"`
+		Players  map[string]int    `json:"user_id_to_player"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		t.Fatal(err)
+	}
+	if !maps.Equal(payload.Statuses, map[string]string{"42": "connected", "73": "disconnected"}) {
+		t.Fatalf("queued statuses changed: %s", data)
 	}
 	if payload.Time != 17 || len(payload.Board) != 3 || !slices.Equal(payload.Board[0], []string{"O", "X", " "}) || !maps.Equal(payload.Players, map[string]int{"42": 0, "73": 1}) {
 		t.Fatalf("unexpected game broadcast: %s", data)

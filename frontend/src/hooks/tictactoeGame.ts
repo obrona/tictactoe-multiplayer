@@ -1,5 +1,7 @@
 export type CellValue = " " | "O" | "X"
 
+export type PlayerStatus = "connected" | "disconnected" | "left"
+
 export interface GameSnapshot {
   board: CellValue[][]
   curr_player: number
@@ -8,6 +10,7 @@ export interface GameSnapshot {
   is_draw: boolean
   time: number
   user_id_to_player: Record<string, number>
+  user_id_to_status: Record<string, PlayerStatus>
   user_id_to_username: Record<string, string>
 }
 
@@ -18,6 +21,7 @@ export class TicTacToe {
   winningPlayer: number
   isDraw: boolean
   userIDtoPlayer: Map<number, number>
+  userIDtoStatus = new Map<number, PlayerStatus>()
   userIDtoUsername: Map<number, string>
   time: number
   timerID: number
@@ -50,10 +54,23 @@ export class TicTacToe {
     this.userIDtoUsername = new Map(
       Object.entries(data.user_id_to_username).map(([id, name]) => [Number(id), name])
     )
+    this.userIDtoStatus = new Map(
+      Object.entries(data.user_id_to_status).map(([id, status]) => [Number(id), status])
+    )
     this.stopTimer()
     this.time = data.time
     this.scheduleTick()
     this.updateFn()
+  }
+
+  setPlayerStatus(username: string, status: PlayerStatus) {
+    for (const [id, name] of this.userIDtoUsername) {
+      if (name === username) {
+        this.userIDtoStatus.set(id, status)
+        this.updateFn()
+        return
+      }
+    }
   }
 
   stopTimer() {

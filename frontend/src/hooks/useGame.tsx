@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect } from "react";
 import { TicTacToe, type GameSnapshot } from "./tictactoeGame";
-import { toast } from "sonner";
 import { useNavigate } from "react-router";
 
 type GameState = "idle" | "queuing" | "playing"
@@ -8,19 +7,13 @@ type GameState = "idle" | "queuing" | "playing"
 type GameMessage =
   | { type: GameState; data: null }
   | { type: "game broadcast"; data: GameSnapshot }
-  | {
-      type: "other player connected" | "other player disconnected" | "other player left"
-      data: { player: string }
-    }
-
-type OtherPlayerState = "connected" | "disconnected" | "left"
+  | { type: "other player disconnected" | "other player left"; data: { player: string } }
 
 export function useGame() {
   const [state, setState] = useState<GameState>("idle")
   const [, setTick] = useState<boolean>(false)
   
   const [game] = useState(() => new TicTacToe(() => setTick(t => !t)))
-  const [otherPlayerState, setOtherPlayerState] = useState<OtherPlayerState>("connected");
 
   const socketRef = useRef<WebSocket | null>(null);
 
@@ -49,16 +42,13 @@ export function useGame() {
           game.setGameFromSnapshot(data)
           break
 
-        case "other player connected":
-          setOtherPlayerState("connected")
-          break
-
         case "other player disconnected":
-          setOtherPlayerState("disconnected")
+          game.setPlayerStatus(data.player, "disconnected")
           break
 
         case "other player left":
-          setOtherPlayerState("left")
+          game.setPlayerStatus(data.player, "left")
+          break
       }
     }
 
@@ -96,10 +86,8 @@ export function useGame() {
   return { 
     state,
     game,
-    otherPlayerState,
     requestMatch,
     move,
     leave,
   }
 }
- 
