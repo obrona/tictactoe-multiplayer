@@ -3,6 +3,7 @@ package socketserver
 import (
 	"backend/game"
 	"context"
+	"maps"
 	"slices"
 	"time"
 )
@@ -91,14 +92,24 @@ func (gr *GameRoutine) run() {
 	}
 }
 
-// Writers may serialize the board after the next move has changed it.
-func (gr *GameRoutine) snapshot() game.TicTacToe {
+type gameSnapshot struct {
+	game.TicTacToe
+	Time           int           `json:"time"`
+	UserIDToPlayer map[int64]int `json:"user_id_to_player"`
+}
+
+// Writers may serialize a queued snapshot after a move or a player leaving.
+func (gr *GameRoutine) snapshot() gameSnapshot {
 	state := gr.TicTacToe
 	state.Board = slices.Clone(state.Board)
 	for i, row := range state.Board {
 		state.Board[i] = slices.Clone(row)
 	}
-	return state
+	return gameSnapshot{
+		TicTacToe:      state,
+		Time:           gr.Time,
+		UserIDToPlayer: maps.Clone(gr.UserIDToPlayer),
+	}
 }
 
 func (gr *GameRoutine) broadcast() {
@@ -140,15 +151,16 @@ func (gr *GameRoutine) move(m MoveEvent) {
 		return
 	}
 
-	res := gr.TicTacToe.Move(player, m.Move[0], m.Move[1])
+	if !gr.TicTacToe.Move(player, m.Move[0], m.Move[1]) {
+		return
+	}
 	if gr.TicTacToe.IsWin() || gr.TicTacToe.IsGameDraw() {
 		gr.Timer.Stop()
-	}
-
-	if res {
-		gr.broadcast()
+	} else {
 		gr.Time = turnSeconds
+		gr.Timer.Reset(time.Second)
 	}
+	gr.broadcast()
 }
 
 func (gr *GameRoutine) leave(l LeaveEvent) {

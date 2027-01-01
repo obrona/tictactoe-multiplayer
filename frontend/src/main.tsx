@@ -1,19 +1,27 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import { BrowserRouter, Routes, Route } from 'react-router'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
 import { Auth } from './Auth/Auth.tsx'
 import { Toaster } from './components/ui/sonner.tsx'
 import { LoginPage } from './Login/LoginPage.tsx'
+import { ProtectedRoute } from './Protected/Protected.tsx'
+import { MainPage } from './Main/MainPage.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route element={<Auth />}>
-          <Route index element={<LoginPage />} />
+      <Route element={<Auth />}>
+        <Route path="login" element={<LoginPage />} />
+
+        <Route element={<ProtectedRoute />}>
+          <Route index element={<MainPage />} />
         </Route>
-      </Routes>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
     </BrowserRouter>
     <Toaster position='top-right' richColors />
   </StrictMode>,

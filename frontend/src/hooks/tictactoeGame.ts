@@ -1,0 +1,64 @@
+export interface GameSnapshot {
+  board: string[][]
+  curr_player: number
+  filled: number
+  winning_player: number
+  is_draw: boolean
+  time: number
+  user_id_to_player: Record<string, number>
+}
+
+export class TicTacToe {
+  board: string[][]
+  currPlayer: number
+  filled: number
+  winningPlayer: number
+  isDraw: boolean
+  userIDtoPlayer: Map<number, number>
+  time: number
+  timerID: number
+ 
+
+  updateFn: () => void
+
+  constructor(updateFn: () => void) {
+    this.board = [[' ', ' ', ' '], [' ', ' ', ' '], [' ', ' ', ' ']]
+    this.currPlayer = 0
+    this.filled = 0
+    this.winningPlayer = -1
+    this.isDraw = false
+    this.time = 0
+    this.userIDtoPlayer = new Map<number, number>()
+    this.updateFn = updateFn
+    this.timerID = -1
+  }
+
+  setGameFromSnapshot(data: GameSnapshot) {
+    this.board = data.board
+    this.currPlayer = data.curr_player
+    this.filled = data.filled
+    this.winningPlayer = data.winning_player
+    this.isDraw = data.is_draw
+    this.userIDtoPlayer = new Map(
+      Object.entries(data.user_id_to_player).map(([id, player]) => [Number(id), player])
+    )
+    this.stopTimer()
+    this.time = data.time
+    this.scheduleTick()
+    this.updateFn()
+  }
+
+  stopTimer() {
+    clearTimeout(this.timerID)
+    this.timerID = -1
+  }
+
+  scheduleTick() {
+    if (this.time <= 0 || this.winningPlayer !== -1 || this.isDraw) return
+    this.timerID = setTimeout(() => {
+      this.time--
+      this.scheduleTick()
+      this.updateFn()
+    }, 1000)
+  }
+}

@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api/': {
           target: VITE_BACKEND_URL,
+          ws: true,
           rewrite: (path) => path.slice('/api'.length),
         },
       },

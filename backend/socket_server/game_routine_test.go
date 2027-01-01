@@ -2,7 +2,11 @@ package socketserver
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"backend/game"
@@ -28,7 +32,11 @@ func TestGameSessionEvents(t *testing.T) {
 	}
 	board := func(s *Session) game.TicTacToe {
 		t.Helper()
-		return next(s, "game broadcast").(game.TicTacToe)
+		snapshot := next(s, "game broadcast").(gameSnapshot)
+		if !maps.Equal(snapshot.UserIDToPlayer, map[int64]int{o.UserID: 0, x.UserID: 1}) {
+			t.Fatalf("unexpected player assignments: %v", snapshot.UserIDToPlayer)
+		}
+		return snapshot.TicTacToe
 	}
 	notify := func(want string) {
 		t.Helper()
@@ -41,7 +49,7 @@ func TestGameSessionEvents(t *testing.T) {
 	for _, s := range []*Session{o, x} {
 		first := board(s)
 		second := board(s)
-		if first.Board[0][0] != ' ' || second.Board[0][0] != 'O' {
+		if first.Board[0][0] != " " || second.Board[0][0] != "O" {
 			t.Fatal("queued boards do not preserve move order")
 		}
 	}
@@ -55,4 +63,59 @@ func TestGameSessionEvents(t *testing.T) {
 	sendEvent(ctx, gr.LeaveChan, LeaveEvent{x.UserID, x.Username})
 	notify("other player left")
 	sendEvent(ctx, gr.LeaveChan, LeaveEvent{o.UserID, o.Username})
+}
+
+func TestGameSnapshotJSON(t *testing.T) {
+	gr := GameRoutine{
+		Time:           17,
+		TicTacToe:      *game.NewTicTacToe(),
+		UserIDToPlayer: map[int64]int{42: 0, 73: 1},
+	}
+	gr.TicTacToe.Move(0, 0, 0)
+	gr.TicTacToe.Move(1, 0, 1)
+	snapshot := gr.snapshot()
+	delete(gr.UserIDToPlayer, 73)
+
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Time    int            `json:"time"`
+		Board   [][]string     `json:"board"`
+		Players map[string]int `json:"user_id_to_player"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Time != 17 || len(payload.Board) != 3 || !slices.Equal(payload.Board[0], []string{"O", "X", " "}) || !maps.Equal(payload.Players, map[string]int{"42": 0, "73": 1}) {
+		t.Fatalf("unexpected game broadcast: %s", data)
+	}
+}
+
+func TestTurnTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		o, x := NewSession(1, "Ada"), NewSession(2, "Ben")
+		gr := NewGameRoutine(ctx, o, x)
+		check := func(player, seconds int) {
+			t.Helper()
+			state := (<-o.sendChan).Data.(gameSnapshot)
+			if state.CurrPlayer != player || state.Time != seconds {
+				t.Fatalf("got player %d with %ds, want player %d with %ds", state.CurrPlayer, state.Time, player, seconds)
+			}
+		}
+		check(0, turnSeconds)
+		time.Sleep(3500 * time.Millisecond)
+		gr.ReconnectChan <- GameRoutineReconnectEvent{ReconnectEvent{o.UserID, o.Username}, o}
+		check(0, turnSeconds-3)
+		gr.MoveChan <- MoveEvent{o.UserID, []int{0, 0}}
+		check(1, turnSeconds)
+		start := time.Now()
+		check(0, turnSeconds)
+		if elapsed := time.Since(start); elapsed != turnSeconds*time.Second {
+			t.Fatalf("turn lasted %v", elapsed)
+		}
+	})
 }

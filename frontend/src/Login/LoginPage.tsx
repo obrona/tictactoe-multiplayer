@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label"
 import { useContext, useState } from "react"
 import { toast } from "sonner"
 import { AuthContext } from "@/Auth/Auth"
+import { Navigate } from "react-router"
 
 interface LoginProps {
   setPage(s: string): void,
@@ -14,6 +15,8 @@ interface LoginProps {
 
 function Login(props: LoginProps) {
   const { setPage, login } = props
+
+  const auth = useContext(AuthContext)
 
   const [username, setUsername] = useState<string>("")
   const [password, setPassword] = useState<string>("")
@@ -35,6 +38,10 @@ function Login(props: LoginProps) {
     if (!res.success) {
       toast.error(res.error)
     }
+  }
+
+  if (auth.user) {
+    return <Navigate to="/" replace />
   }
 
   return (
@@ -96,6 +103,8 @@ interface SignUpProps {
 function SignUp(prop: SignUpProps) {
   const { setState, signup } = prop
 
+  const auth = useContext(AuthContext)
+
   const [email, setEmail] = useState<string>("")
   const [username, setUsername] = useState<string>("")
   const [password, setPassword] = useState<string>("")
@@ -122,6 +131,11 @@ function SignUp(prop: SignUpProps) {
 
     toast.success("Account created successfully!")
   }
+
+  if (auth.user) {
+    return <Navigate to="/" replace />
+  }
+
 
   return (
     <Card className="w-full max-w-sm">
