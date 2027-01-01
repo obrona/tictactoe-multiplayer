@@ -5,9 +5,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { LayoutDashboard, Swords, TicTacToe } from "lucide-react"
 import { useContext } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
+import { toast } from "sonner"
 
 function AppSidebar() {
-  const { user } = useContext(AuthContext)
+  const { user, logout } = useContext(AuthContext)
 
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -79,7 +80,15 @@ function AppSidebar() {
                 </div>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-20" side="right">
-                <DropdownMenuItem variant="destructive">Logout</DropdownMenuItem>
+                <DropdownMenuItem 
+                  variant="destructive"
+                  onClick={async () => {
+                    const res = await logout()
+                    if (!res.success) toast.error(res.error)
+                  }}
+                >
+                    Logout
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>

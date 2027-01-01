@@ -84,5 +84,15 @@ export function useAuth() {
     }
   }
 
-  return { loading, user, signup, login }
+  async function logout(): Promise<AuthResult> {
+    try {
+      await api.post("/auth/logout")
+      setUser(null)
+      return { success: true }
+    } catch (err) {
+      return { success: false, error: getAuthError(err) }
+    }
+  }
+
+  return { loading, user, signup, login, logout }
 }

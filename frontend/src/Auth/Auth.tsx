@@ -7,7 +7,8 @@ export const AuthContext = createContext<ReturnType<typeof useAuth>>({
   user: null,
   signup: async () => ({ success: false, error: "Auth provider is missing." }),
   login: async () => ({ success: false, error: "Auth provider is missing." }),
-})
+  logout: async () => ({ success: false, error: "Auth provider is missing." }),
+}) 
 
 export function Auth() {
   const auth = useAuth()
