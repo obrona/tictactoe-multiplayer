@@ -29,6 +29,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/signup", api.CreateUser)
 	mux.HandleFunc("POST /auth/login", api.Login)
+	mux.HandleFunc("POST /auth/logout", api.Logout)
 
 	protected := http.NewServeMux()
 	mux.Handle("/", api.VerifyTokenInCookie(protected))

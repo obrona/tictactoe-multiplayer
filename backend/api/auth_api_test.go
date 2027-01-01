@@ -82,3 +82,17 @@ func TestLoginFromCookie(t *testing.T) {
 		t.Fatalf("unexpected user: %+v", got)
 	}
 }
+
+func TestLogoutClearsSession(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "https://example.com/auth/logout", nil)
+	w := httptest.NewRecorder()
+	Logout(w, r)
+	cookies := w.Result().Cookies()
+	if w.Code != http.StatusNoContent || len(cookies) != 1 {
+		t.Fatalf("unexpected logout response: %d, %v", w.Code, cookies)
+	}
+	c := cookies[0]
+	if c.Name != "session" || c.Path != "/" || c.MaxAge >= 0 || !c.HttpOnly || !c.Secure {
+		t.Fatalf("unexpected session cookie: %v", c)
+	}
+}

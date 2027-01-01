@@ -16,7 +16,10 @@ createRoot(document.getElementById('root')!).render(
         <Route path="login" element={<LoginPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route index element={<MainPage />} />
+          <Route element={<MainPage />}>
+            <Route index element={<div>Hello</div>} />
+            <Route path="play" element={<div>Play</div>} />
+          </Route>
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
