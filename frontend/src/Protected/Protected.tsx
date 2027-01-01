@@ -8,8 +8,8 @@ export function ProtectedRoute() {
 
   if (auth.loading) {
     return (
-      <div className="min-h-screen w-full flex items-center ">
-        <Spinner className="size-40" />
+      <div className="min-h-screen w-full flex flex-col items-center justify-center gap-3">
+        <Spinner className="size-20" />
         <p>Loading user...</p>
       </div>
     )
