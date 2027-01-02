@@ -14,6 +14,22 @@ export interface GameSnapshot {
   user_id_to_username: Record<string, string>
 }
 
+export interface WinningData {
+  winningCells: number[][]
+  direction: "horizontal" | "vertical" | "diagonal down" | "diagonal up"
+}
+
+const winningLines: WinningData[] = [
+  { direction: "horizontal", winningCells: [[0, 0], [0, 1], [0, 2]] },
+  { direction: "horizontal", winningCells: [[1, 0], [1, 1], [1, 2]] },
+  { direction: "horizontal", winningCells: [[2, 0], [2, 1], [2, 2]] },
+  { direction: "vertical", winningCells: [[0, 0], [1, 0], [2, 0]] },
+  { direction: "vertical", winningCells: [[0, 1], [1, 1], [2, 1]] },
+  { direction: "vertical", winningCells: [[0, 2], [1, 2], [2, 2]] },
+  { direction: "diagonal down", winningCells: [[0, 0], [1, 1], [2, 2]] },
+  { direction: "diagonal up", winningCells: [[0, 2], [1, 1], [2, 0]] },
+]
+
 export class TicTacToe {
   board: CellValue[][]
   currPlayer: number
@@ -25,7 +41,7 @@ export class TicTacToe {
   userIDtoUsername: Map<number, string>
   time: number
   timerID: number
- 
+
 
   updateFn: () => void
 
@@ -85,5 +101,14 @@ export class TicTacToe {
       this.scheduleTick()
       this.updateFn()
     }, 1000)
+  }
+
+  getWinningData(): WinningData | null {
+    if (this.winningPlayer === -1 || this.isDraw) return null
+
+    const sign = this.winningPlayer === 0 ? "O" : "X"
+    return winningLines.find(({ winningCells }) =>
+      winningCells.every(([r, c]) => this.board[r][c] === sign)
+    ) ?? null
   }
 }
